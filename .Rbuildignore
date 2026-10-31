@@ -1,4 +1,5 @@
-^paper\.tex$
-^paper\.md$
-^paper\.bib$
 ^cran-comments\.md$
+^FIX_SUMMARY\.md$
+^\.git$
+^.*\.Rcheck$
+^.*\.tar\.gz$
