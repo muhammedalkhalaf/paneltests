@@ -1,25 +1,18 @@
-## paneltests 1.0.8
+## paneltests 1.0.9
 
-CRAN version: 1.0.7.
+CRAN version: 1.0.8.
 
 ### Changes
 
-* xtpedroni(): p-values in the tails of Pedroni (1999, p. 668), right tail for the panel variance ratio and left tail for the other six statistics (were 1 - Phi(|z|)).
-* xtkao(): left-tail p-values for all five statistics (were 1 - Phi(|stat|)).
-* xtpedroni(): standardization moments for one regressor with trend from Pedroni (2004, Corollary 1, case 3); internal case 1 corrected too.
-* xtpedroni(): Pedroni (1999, Table 2) cell m = 3, heterogeneous intercepts, panel t mean set to -2.576.
-* xtkao(): ADF t uses s_v^2 = RSS/(NT) as in Kao (1999, p. 9-10); the documented gap to Stata's ADF t is restated with the measured values.
-* xtpretest(): Swamy statistic centred on the weighted estimator of Swamy (1970, eq. 6.2).
-* xtpretest(): missing values, N = 1, short panels and rank-deficient individual regressions are refused with informative errors; exactly collinear regressors are dropped with a warning and K is the rank.
-* xtpretest(), xtpedroni(), xtkao(): formula terms evaluated with model.frame()/model.matrix().
-* xtpedroni(), xtkao(): warnings for N < 2, fewer than 10 periods, and (Kao) more than seven regressors.
-* Documentation: ROBUST module size note, Hsiao label mapping, CD residual definition, Stata conventions stated as package choices.
-* New tests pinned to hand computations and to the printed values of the papers; derivation ledgers added under inst/validation.
+* xtkao(): argument `convention`, "kao" (default) or "stata". With "kao": fixed-effects regression on all T0 periods; long-run covariance matrices from the first differences, not demeaned (Kao 1999, eqs. 10-12); DF and ADF residual variances divided by N (T0 - 1); T0 in the modified DF statistics. "stata" is the computation of 1.0.8.
+* xtkao(): returned `T` is the number of periods of the DF regression; the list includes `T0` and `convention`.
+* xtkao(), xtpedroni(): errors for duplicated or unequally spaced periods, a response without within-panel variation, constant or collinear regressors, kernel_lags outside 0 to (number of differenced observations - 1), infeasible lags and an exact ADF fit.
+* Man pages, tests, inst/validation/kao_table4.R, inst/validation/kao_tables_5_6.R and inst/validation/ledger_xtkao.md updated.
 
 ### Test environments
 
-* Local: R 4.3.3 on Linux (x86_64), R CMD check --as-cran --no-manual. R-devel was not available in the build environment, so the package was checked on R 4.3.3 only.
+* Local: R 4.3.3 on Linux (x86_64).
 
 ### R CMD check results
 
-R CMD check --as-cran --no-manual on R 4.3.3 (Linux, LANG=C.UTF-8, _R_CHECK_SYSTEM_CLOCK_=0): Status OK, 0 errors, 0 warnings, 0 notes. The Stata-agreement tests run only when the environment variable PANELTESTS_CH6_DATA points to the (unpublished) reference panel; they were run and pass.
+R CMD check --as-cran on R 4.3.3 (Linux, LANG=C.UTF-8, _R_CHECK_SYSTEM_CLOCK_=0): 0 errors, 0 warnings, 1 NOTE. The NOTE reports the ORCID iD 0009-0002-2677-9246 as possibly invalid; the build environment could not reach orcid.org, and the iD is the one in the published 1.0.8. The Stata-agreement tests run only when the environment variable PANELTESTS_CH6_DATA points to the (unpublished) reference panel; they were run and pass.
