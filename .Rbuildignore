@@ -3,3 +3,4 @@
 ^\.git$
 ^.*\.Rcheck$
 ^.*\.tar\.gz$
+^\.zenodo\.json$
