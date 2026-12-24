@@ -1,3 +1,23 @@
+# paneltests 1.1.0
+
+## Breaking changes
+
+* `xtqsh()`: all statistics and p-values of this function change; results obtained with versions up to 1.0.9 should be computed again. The statistics of 1.0.9 were not the ones of Galvao, Juhl, Montes-Rojas and Olmo (2017):
+    * The covariance matrix of each panel was multiplied by its number of observations once too often, so standard errors were several times too large (1.01 against 0.32 from `quantreg` in a panel with 30 periods) and S-hat far too small. In simulations under the null hypothesis the test did not reject in any of 100 samples at the 5 percent level.
+    * The bandwidth was not on the scale of the residuals, so the result depended on the units of the response. The matrix is now the Powell kernel estimate with a Gaussian kernel, equal to `quantreg::summary.rq(se = "ker")` for both values of `bw`.
+    * The Hall-Sheather bandwidth used the normal quantile of `(1 + tau) / 2` in place of `1 - alpha / 2` with `alpha = 0.05`.
+    * Only the variances of the slopes were used; the covariances between the slopes of a panel are now included in S-hat and in the minimum distance estimate.
+    * The coefficients came from an iterative approximation; they are now those of `quantreg::rq.fit()`.
+    * D-hat is `sqrt(N) (S / N - k) / sqrt(2 k)` as in the paper, instead of the version centred at `k (N - 1)`.
+    * The row "Mean(OLS)" was a sum of squared deviations without any standardization. It is now the Swamy (1970) statistic with the OLS covariance matrix of each panel.
+* `xtqsh()`: a panel whose covariance matrix cannot be computed at one of the quantiles is left out at all quantiles, with a warning. Up to 1.0.9 the density was replaced by 1e-10 or the matrix by the identity.
+* `quantreg` moves from Suggests to Imports.
+
+## Other changes
+
+* `xtqsh()` help page: the formulas, and simulated rejection rates under the null hypothesis. The test rejects too seldom at the central quantiles and too often in the tails when `N` is large relative to `T`.
+* Tests: S-hat, D-hat, the minimum distance estimates and the marginal tests rebuilt from `quantreg` objects, and the row for the mean from `lm()`; invariance to units and to the choice of regressors.
+
 # paneltests 1.0.10
 
 * `xtqsh()`: `bw = "bofinger"` had no effect; the Hall-Sheather bandwidth was used and "bofinger" was printed. The chosen bandwidth is now used. Results with the default `bw = "hallsheather"` do not change.

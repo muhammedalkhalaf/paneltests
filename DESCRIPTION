@@ -1,7 +1,7 @@
 Package: paneltests
 Type: Package
 Title: Panel Data Pre-Testing and Diagnostic Suite
-Version: 1.0.10
+Version: 1.1.0
 Date: 2026-12-24
 Authors@R: person("Muhammad Abdullah", "Alkhalaf", email = "muhammedalkhalaf@gmail.com",
     role = c("aut", "cre", "cph"),
@@ -26,8 +26,8 @@ Description: Pre-testing and diagnostic tools for panel data analysis.
 License: GPL-3
 Encoding: UTF-8
 Depends: R (>= 3.5.0)
-Imports: stats, utils
-Suggests: testthat (>= 3.0.0), plm, zoo, quantreg
+Imports: quantreg, stats, utils
+Suggests: testthat (>= 3.0.0), plm, zoo
 Config/testthat/edition: 3
 NeedsCompilation: no
 RoxygenNote: 7.3.1

@@ -7,12 +7,13 @@
 #' @param formula A formula of the form \code{y ~ x1 + x2 + ...} specifying the
 #'   dependent variable and covariates.
 #' @param data A data frame containing the panel data in long format. Rows
-#'   with missing values, and panels left with fewer than \eqn{k + 2} rows, are
-#'   not used; a warning reports them.
+#'   with missing values are not used. Panels left with fewer than \eqn{k + 2}
+#'   rows, or whose covariance matrix cannot be computed at one of the
+#'   quantiles, are not used at any quantile. A warning reports both.
 #' @param index A character vector of length 2 giving the names of the panel
 #'   individual and time variables, e.g. \code{c("id", "time")}.
 #' @param tau A numeric vector of quantile levels, each strictly between 0 and 1.
-#' @param bw Bandwidth method for sparsity estimation. Either
+#' @param bw Bandwidth rule for the kernel estimate of the density. Either
 #'   \code{"hallsheather"} (default) or \code{"bofinger"}.
 #' @param marginal Logical. If \code{TRUE}, per-variable marginal slope
 #'   homogeneity tests are also computed. Default is \code{FALSE}.
@@ -30,6 +31,7 @@
 #'     \item{beta_md}{Matrix of minimum-distance QR estimates (quantiles x regressors).}
 #'     \item{beta_md_se}{Matrix of MD-QR standard errors.}
 #'     \item{beta_all}{Array of per-panel QR coefficients (panels x regressors x quantiles).}
+#'     \item{beta_ols}{Matrix of per-panel OLS coefficients (panels x regressors).}
 #'     \item{tau}{Quantile levels used.}
 #'     \item{bw}{Bandwidth method used.}
 #'     \item{n_panels}{Number of panel units.}
@@ -41,18 +43,48 @@
 #'   }
 #'
 #' @details
-#' The test statistic D-hat is asymptotically standard normal under the null
-#' hypothesis as both \eqn{N} and \eqn{T} tend to infinity. The S-hat statistic
-#' follows a chi-squared distribution with \eqn{k(N-1)} degrees of freedom when
-#' \eqn{T \to \infty} with \eqn{N} fixed.
+#' For each panel the quantile regression of \eqn{y} on a constant and the
+#' \eqn{k} regressors is computed with \code{\link[quantreg]{rq.fit}}. Its
+#' covariance matrix is the kernel estimate
+#' \deqn{\hat V_i / T = \tau (1 - \tau) \hat\Gamma_i^{-1} \hat\Omega_i
+#'   \hat\Gamma_i^{-1} / T, \quad
+#'   \hat\Gamma_i = T^{-1} \sum_t K_h(\hat u_{it}) X_{it} X_{it}', \quad
+#'   \hat\Omega_i = T^{-1} \sum_t X_{it} X_{it}'}
+#' of Galvao et al. (2017, section 3) with a Gaussian kernel. The bandwidth
+#' comes from \code{\link[quantreg]{bandwidth.rq}} and is put on the scale of
+#' the residuals as in \code{summary.rq(se = "ker")} of the \pkg{quantreg}
+#' package, so the matrix is the one that function returns.
 #'
-#' Bandwidth selection:
-#' \itemize{
-#'   \item \code{"hallsheather"}: \eqn{h = n^{-1/3} z_{(1+\tau)/2}^{2/3}
-#'     \left(\frac{1.5 \phi^2(\Phi^{-1}(\tau))}{2(\Phi^{-1}(\tau))^2 + 1}\right)^{1/3}}
-#'   \item \code{"bofinger"}: \eqn{h = n^{-1/5}
-#'     \left(\frac{4.5 \phi^4(\Phi^{-1}(\tau))}{(2(\Phi^{-1}(\tau))^2 + 1)^2}\right)^{1/5}}
+#' With \eqn{\hat V_i} restricted to the slopes and \eqn{\hat\beta_{MD}} the
+#' average of the slopes weighted by \eqn{\hat V_i^{-1}},
+#' \deqn{\hat S = \sum_i (\hat\beta_i - \hat\beta_{MD})'
+#'   (\hat V_i / T)^{-1} (\hat\beta_i - \hat\beta_{MD}), \quad
+#'   \hat D = \sqrt{N} (\hat S / N - k) / \sqrt{2k}.}
+#' S-hat follows a chi-squared distribution with \eqn{k(N-1)} degrees of
+#' freedom when \eqn{T \to \infty} with \eqn{N} fixed. D-hat is asymptotically
+#' standard normal when both \eqn{N} and \eqn{T} tend to infinity. Both tests
+#' reject for large values.
+#'
+#' The row for the mean applies the same two statistics to the OLS slopes of
+#' each panel with the covariance matrix \eqn{s_i^2 (X_i'X_i)^{-1}} (Swamy,
+#' 1970). The marginal tests use one slope at a time and its variance.
+#'
+#' The approximation needs a long time dimension, and it depends on the kernel
+#' estimate of the density. In simulations of this function under the null
+#' hypothesis (location model, normal errors, one chi-squared regressor,
+#' \code{bw = "hallsheather"}, 240 samples per case, nominal level 5 percent)
+#' S-hat rejected as follows.
+#' \tabular{rrrrr}{
+#'   N \tab T \tab \eqn{\tau = 0.25} \tab \eqn{\tau = 0.5} \tab \eqn{\tau = 0.9} \cr
+#'   20 \tab 50 \tab 0.000 \tab 0.000 \tab 0.029 \cr
+#'   20 \tab 100 \tab 0.000 \tab 0.000 \tab 0.129 \cr
+#'   20 \tab 400 \tab 0.017 \tab 0.000 \tab 0.133 \cr
+#'   100 \tab 100 \tab 0.000 \tab 0.000 \tab 0.275
 #' }
+#' So the test rejects too seldom at the central quantiles and too often in the
+#' tails. With the true covariance matrices in place of the estimates the rates
+#' were between 0.037 and 0.079. A rejection in the tails needs care when
+#' \eqn{N} is not small relative to \eqn{T}.
 #'
 #' @references
 #' Galvao, A.F., Juhl, T., Montes-Rojas, G. and Olmo, J. (2017).
@@ -60,6 +92,10 @@
 #' Application to the Cross-Section of Stock Returns.
 #' \emph{Journal of Financial Econometrics}, 16(2), 211--243.
 #' \doi{10.1093/jjfinec/nbx016}
+#'
+#' Swamy, P.A.V.B. (1970). Efficient Inference in a Random Coefficient
+#' Regression Model. \emph{Econometrica}, 38(2), 311--323.
+#' \doi{10.2307/1913012}
 #'
 #' Bofinger, E. (1975). Estimation of a Density Function Using Order Statistics.
 #' \emph{Australian Journal of Statistics}, 17(1), 1--7.
@@ -71,7 +107,7 @@
 #' @examples
 #' \donttest{
 #' set.seed(42)
-#' n <- 10; tt <- 20
+#' n <- 10; tt <- 50
 #' dat <- data.frame(
 #'   id   = rep(1:n, each = tt),
 #'   time = rep(1:tt, times = n),
@@ -142,37 +178,35 @@ xtqsh <- function(formula, data, index, tau,
             call. = FALSE)
   }
 
-  ## ── Per-panel QR estimation ──────────────────────────────────────────────
-  # beta_all[i, j, q] = coefficient j for panel i at quantile tau[q]
-  beta_all    <- array(NA_real_, dim = c(n_panels, k, ntau))
-  beta_se_all <- array(NA_real_, dim = c(n_panels, k, ntau))
-  valid_vec   <- logical(n_panels)
+  ## ── Per-panel estimation ─────────────────────────────────────────────────
+  # beta_all[i, j, q] = slope j of panel i at quantile tau[q];
+  # V_all[[q]][[i]] and V_ols[[i]] = covariance matrices of the slopes
+  beta_all     <- array(NA_real_, dim = c(n_panels, k, ntau))
+  beta_ols_all <- matrix(NA_real_, nrow = n_panels, ncol = k)
+  V_all        <- rep(list(vector("list", n_panels)), ntau)
+  V_ols        <- vector("list", n_panels)
+  valid_vec    <- logical(n_panels)
 
-  for (qi in seq_along(tau)) {
-    for (pi in seq_along(panels)) {
-      idx   <- which(data[[ivar]] == panels[pi])
-      subdf <- mf[rownames(mf) %in% rownames(data[idx, , drop = FALSE]),
-                  , drop = FALSE]
-      # fallback: match by position
-      # Use a safe subset
-      sub_data <- data[idx, , drop = FALSE]
-      sub_mf   <- stats::model.frame(formula, data = sub_data,
-                                     na.action = stats::na.omit)
-      if (nrow(sub_mf) < k + 2) next
+  for (pi in seq_along(panels)) {
+    sub_data <- data[which(data[[ivar]] == panels[pi]), , drop = FALSE]
+    sub_mf   <- stats::model.frame(formula, data = sub_data,
+                                   na.action = stats::na.omit)
+    if (nrow(sub_mf) < k + 2) next
+    Y_i <- sub_mf[[1]]
+    X_i <- as.matrix(sub_mf[, -1, drop = FALSE])
 
-      Y_i <- sub_mf[[1]]
-      X_i <- as.matrix(sub_mf[, -1, drop = FALSE])
+    ols  <- tryCatch(.ols_fit(Y_i, X_i), error = function(e) NULL)
+    fits <- lapply(tau, function(tt)
+      tryCatch(.qr_fit(Y_i, X_i, tt, bw), error = function(e) NULL))
+    if (is.null(ols) || any(vapply(fits, is.null, logical(1)))) next
 
-      fit <- tryCatch(
-        .qr_fit(Y_i, X_i, tau[qi], bw),
-        error = function(e) NULL
-      )
-      if (is.null(fit)) next
-
-      beta_all[pi, , qi] <- fit$coef
-      beta_se_all[pi, , qi] <- fit$se
-      valid_vec[pi] <- TRUE
+    beta_ols_all[pi, ] <- ols$coef
+    V_ols[[pi]]        <- ols$V
+    for (qi in seq_along(tau)) {
+      beta_all[pi, , qi] <- fits[[qi]]$coef
+      V_all[[qi]][[pi]]  <- fits[[qi]]$V
     }
+    valid_vec[pi] <- TRUE
   }
 
   valid_panels <- sum(valid_vec)
@@ -187,27 +221,6 @@ xtqsh <- function(formula, data, index, tau,
             call. = FALSE)
   }
 
-  ## ── OLS (mean) estimates per panel ──────────────────────────────────────
-  beta_ols_all <- matrix(NA_real_, nrow = n_panels, ncol = k)
-  for (pi in seq_along(panels)) {
-    idx      <- which(data[[ivar]] == panels[pi])
-    sub_data <- data[idx, , drop = FALSE]
-    sub_mf   <- tryCatch(
-      stats::model.frame(formula, data = sub_data, na.action = stats::na.omit),
-      error = function(e) NULL
-    )
-    if (is.null(sub_mf) || nrow(sub_mf) < k + 2) next
-    Y_i <- sub_mf[[1]]
-    X_i <- as.matrix(sub_mf[, -1, drop = FALSE])
-    ols <- tryCatch(
-      stats::lm.fit(cbind(1, X_i), Y_i),
-      error = function(e) NULL
-    )
-    if (!is.null(ols)) {
-      beta_ols_all[pi, ] <- ols$coefficients[-1]
-    }
-  }
-
   ## ── Compute S-hat and D-hat for each quantile ───────────────────────────
   S_vec    <- numeric(ntau)
   D_vec    <- numeric(ntau)
@@ -216,64 +229,35 @@ xtqsh <- function(formula, data, index, tau,
   beta_md  <- matrix(NA_real_, nrow = ntau, ncol = k)
   beta_md_se <- matrix(NA_real_, nrow = ntau, ncol = k)
 
+  slopes <- function(qi) matrix(beta_all[valid_vec, , qi], ncol = k)
+
   for (qi in seq_along(tau)) {
-    res <- .compute_slope_test(
-      beta_all     = beta_all[valid_vec, , qi, drop = FALSE],
-      beta_se_all  = beta_se_all[valid_vec, , qi, drop = FALSE],
-      tau_val      = tau[qi],
-      bw           = bw,
-      n_panels_eff = valid_panels,
-      k            = k
-    )
-    S_vec[qi]       <- res$S
-    D_vec[qi]       <- res$D
-    pval_S[qi]      <- res$pval_S
-    pval_D[qi]      <- res$pval_D
-    beta_md[qi, ]   <- res$beta_md
+    res <- .swamy_test(slopes(qi), V_all[[qi]][valid_vec])
+    S_vec[qi]        <- res$S
+    D_vec[qi]        <- res$D
+    pval_S[qi]       <- res$pval_S
+    pval_D[qi]       <- res$pval_D
+    beta_md[qi, ]    <- res$beta_md
     beta_md_se[qi, ] <- res$beta_md_se
   }
 
   ## ── OLS (mean) joint test ───────────────────────────────────────────────
-  ols_res <- .compute_ols_test(
-    beta_ols_all = beta_ols_all[valid_vec, , drop = FALSE],
-    k            = k,
-    n_panels_eff = valid_panels
-  )
+  ols_res <- .swamy_test(beta_ols_all[valid_vec, , drop = FALSE],
+                         V_ols[valid_vec])
 
   ## ── Marginal tests ───────────────────────────────────────────────────────
   marginal_res <- NULL
   if (marginal) {
-    marginal_res <- list()
-    for (j in seq_len(k)) {
-      S_marg  <- numeric(ntau)
-      D_marg  <- numeric(ntau)
-      pS_marg <- numeric(ntau)
-      pD_marg <- numeric(ntau)
-      for (qi in seq_along(tau)) {
-        b_j  <- beta_all[valid_vec, j, qi]
-        se_j <- beta_se_all[valid_vec, j, qi]
-        if (any(is.na(b_j)) || any(is.na(se_j))) {
-          S_marg[qi] <- NA_real_; D_marg[qi] <- NA_real_
-          pS_marg[qi] <- NA_real_; pD_marg[qi] <- NA_real_
-          next
-        }
-        res_j <- .compute_slope_test(
-          beta_all     = array(b_j, dim = c(valid_panels, 1, 1)),
-          beta_se_all  = array(se_j, dim = c(valid_panels, 1, 1)),
-          tau_val      = tau[qi],
-          bw           = bw,
-          n_panels_eff = valid_panels,
-          k            = 1L
-        )
-        S_marg[qi]  <- res_j$S
-        D_marg[qi]  <- res_j$D
-        pS_marg[qi] <- res_j$pval_S
-        pD_marg[qi] <- res_j$pval_D
-      }
-      marginal_res[[indvars[j]]] <- list(
-        S = S_marg, D = D_marg, pval_S = pS_marg, pval_D = pD_marg
-      )
-    }
+    marginal_res <- lapply(seq_len(k), function(j) {
+      r <- lapply(seq_along(tau), function(qi)
+        .swamy_test(slopes(qi)[, j, drop = FALSE],
+                    lapply(V_all[[qi]][valid_vec],
+                           function(V) V[j, j, drop = FALSE])))
+      pick <- function(what) vapply(r, function(z) z[[what]], numeric(1))
+      list(S = pick("S"), D = pick("D"),
+           pval_S = pick("pval_S"), pval_D = pick("pval_D"))
+    })
+    names(marginal_res) <- indvars
   }
 
   ## ── Assemble output ──────────────────────────────────────────────────────
@@ -309,156 +293,77 @@ xtqsh <- function(formula, data, index, tau,
 }
 
 
-## ── Internal: quantile regression via simplex / IRLS ─────────────────────
+## ── Internal: slopes of one panel and their covariance matrix ────────────
 #' @keywords internal
+#' @noRd
 .qr_fit <- function(y, X, tau, bw = "hallsheather") {
-  n  <- length(y)
   Xm <- cbind(1, X)
-  p  <- ncol(Xm)
-
-  ## Barrodale-Roberts simplex (using stats::quantreg unavailable;
-  ## implement a lightweight version via iteratively weighted LS)
-  coef <- .qr_irls(y, Xm, tau)
-
-  ## Sparsity (sandwich) SE estimate
-  resid <- y - Xm %*% coef
-  se    <- .qr_se(y, Xm, resid, tau, bw)
-
-  list(coef = coef[-1], se = se[-1])   # drop intercept
-}
-
-
-#' @keywords internal
-.qr_irls <- function(y, X, tau, maxit = 200L, tol = 1e-8) {
-  n <- length(y)
-  p <- ncol(X)
-  beta <- stats::lm.fit(X, y)$coefficients
-
-  for (iter in seq_len(maxit)) {
-    resid  <- y - X %*% beta
-    w      <- ifelse(abs(resid) < tol, tol, abs(resid))
-    w      <- ifelse(resid >= 0, tau / w, (1 - tau) / w)
-    W      <- diag(as.numeric(w), n)
-    XtWX   <- crossprod(X, W %*% X)
-    XtWy   <- crossprod(X, W %*% y)
-    beta_new <- tryCatch(
-      solve(XtWX, XtWy),
-      error = function(e) beta
-    )
-    if (max(abs(beta_new - beta)) < tol) {
-      beta <- beta_new
-      break
-    }
-    beta <- beta_new
-  }
-  as.numeric(beta)
-}
-
-
-#' @keywords internal
-.qr_se <- function(y, X, resid, tau, bw = "hallsheather") {
   n  <- length(y)
-  p  <- ncol(X)
-  h  <- if (bw == "bofinger") .bw_bofinger(n, tau) else .bw_hallsheather(n, tau)
-  f_hat <- mean(stats::dnorm(resid / h) / h)
-  if (f_hat < 1e-10) f_hat <- 1e-10
-  J    <- crossprod(X) / n
-  Jinv <- tryCatch(solve(J), error = function(e) diag(p))
-  V    <- tau * (1 - tau) / (n * f_hat^2) * Jinv %*% crossprod(X) %*% Jinv
-  sqrt(pmax(diag(V), 0))
+  p  <- ncol(Xm)
+  ## A quantile regression need not have a unique solution; the one returned is
+  ## a solution, so that message is dropped and any other is kept.
+  fit <- withCallingHandlers(
+    quantreg::rq.fit(Xm, y, tau = tau, method = "br"),
+    warning = function(w)
+      if (grepl("nonunique", conditionMessage(w))) invokeRestart("muffleWarning")
+  )
+  u <- as.numeric(y - Xm %*% fit$coefficients)
+
+  ## Powell kernel covariance matrix, as in quantreg::summary.rq(se = "ker")
+  h <- quantreg::bandwidth.rq(tau, n, hs = (bw == "hallsheather"))
+  while (tau - h < 0 || tau + h > 1) h <- h / 2
+  iqr <- as.numeric(diff(stats::quantile(u, c(0.25, 0.75))))
+  h <- (stats::qnorm(tau + h) - stats::qnorm(tau - h)) *
+    min(stats::sd(u), iqr / 1.34)
+  if (!is.finite(h) || h <= 0) stop("zero bandwidth")
+  f <- stats::dnorm(u / h) / h
+  G <- chol2inv(chol(crossprod(sqrt(f) * Xm)))
+  V <- tau * (1 - tau) * G %*% crossprod(Xm) %*% G
+  .slopes(fit$coefficients, V)
 }
 
-
-## ── Bandwidth helpers ────────────────────────────────────────────────────
 #' @keywords internal
-.bw_hallsheather <- function(n, tau) {
-  z  <- stats::qnorm((1 + tau) / 2)
-  phi <- stats::dnorm(stats::qnorm(tau))
-  n^(-1/3) * z^(2/3) * ((1.5 * phi^2) / (2 * stats::qnorm(tau)^2 + 1))^(1/3)
+#' @noRd
+.ols_fit <- function(y, X) {
+  Xm  <- cbind(1, X)
+  fit <- stats::lm.fit(Xm, y)
+  if (fit$rank < ncol(Xm)) stop("collinear regressors")
+  s2  <- sum(fit$residuals^2) / fit$df.residual
+  .slopes(fit$coefficients, s2 * chol2inv(chol(crossprod(Xm))))
 }
 
+## Drop the intercept; stop when the covariance matrix cannot be inverted
 #' @keywords internal
-.bw_bofinger <- function(n, tau) {
-  phi <- stats::dnorm(stats::qnorm(tau))
-  z   <- stats::qnorm(tau)
-  n^(-1/5) * ((4.5 * phi^4) / (2 * z^2 + 1)^2)^(1/5)
+#' @noRd
+.slopes <- function(coef, V) {
+  V <- V[-1, -1, drop = FALSE]
+  if (!all(is.finite(coef)) || !all(is.finite(V))) stop("no estimate")
+  chol(V)
+  list(coef = as.numeric(coef[-1]), V = V)
 }
 
 
 ## ── Test statistic computation ───────────────────────────────────────────
+## b: N x k matrix of slopes; V: list of N covariance matrices of the slopes
+## (already divided by T). Galvao et al. (2017), eq. (2.4) and the two
+## statistics that follow it.
 #' @keywords internal
-.compute_slope_test <- function(beta_all, beta_se_all, tau_val, bw,
-                                 n_panels_eff, k) {
-  # beta_all: [n_panels_eff, k, 1] or [n_panels_eff, k]
-  if (length(dim(beta_all)) == 3) {
-    beta_all    <- matrix(beta_all[, , 1], nrow = dim(beta_all)[1], ncol = dim(beta_all)[2])
-    beta_se_all <- matrix(beta_se_all[, , 1], nrow = dim(beta_se_all)[1], ncol = dim(beta_se_all)[2])
-  }
-  beta_all <- as.matrix(beta_all)
-  beta_se_all <- as.matrix(beta_se_all)
-
-  if (any(is.na(beta_all)) || any(is.na(beta_se_all))) {
-    return(list(S = NA_real_, D = NA_real_,
-                pval_S = NA_real_, pval_D = NA_real_,
-                beta_md = rep(NA_real_, k),
-                beta_md_se = rep(NA_real_, k)))
-  }
-
-  N <- n_panels_eff
-
-  ## Minimum distance (pooled) estimator: weighted mean
-  ## V_i^{-1} = diag(1/se_i^2) is a diagonal weight matrix
-  beta_md  <- numeric(k)
-  beta_md_se_v <- numeric(k)
-  for (j in seq_len(k)) {
-    w_j       <- 1 / (beta_se_all[, j, drop = FALSE]^2 + 1e-14)
-    beta_md[j] <- sum(w_j * beta_all[, j]) / sum(w_j)
-    beta_md_se_v[j] <- sqrt(1 / sum(w_j))
-  }
-
-  ## S-hat statistic (chi-squared, k*(N-1) df)
-  ## S = sum_i (beta_i - beta_md)' V_i^{-1} (beta_i - beta_md)
-  S_val <- 0
-  for (i in seq_len(N)) {
-    diff_i <- beta_all[i, ] - beta_md
-    Vi_inv  <- diag(1 / (beta_se_all[i, ]^2 + 1e-14), k)
-    S_val   <- S_val + as.numeric(t(diff_i) %*% Vi_inv %*% diff_i)
-  }
-
-  df     <- k * (N - 1)
-  pval_S <- 1 - stats::pchisq(S_val, df = df)
-
-  ## D-hat statistic (standard normal)
-  ## D = (S - k*(N-1)) / sqrt(2*k*(N-1))
-  D_val  <- (S_val - k * (N - 1)) / sqrt(2 * k * (N - 1))
-  pval_D <- 1 - stats::pnorm(D_val)
-
-  list(S = S_val, D = D_val, pval_S = pval_S, pval_D = pval_D,
-       beta_md = beta_md, beta_md_se = beta_md_se_v)
-}
-
-
-#' @keywords internal
-.compute_ols_test <- function(beta_ols_all, k, n_panels_eff) {
-  valid <- complete.cases(beta_ols_all)
-  beta  <- beta_ols_all[valid, , drop = FALSE]
-  N     <- nrow(beta)
-  if (N < 2) {
-    return(list(S = NA_real_, D = NA_real_, pval_S = NA_real_, pval_D = NA_real_))
-  }
-  beta_mean <- colMeans(beta)
-  # Use sample variance across panels as weighting proxy
-  S_val <- 0
-  for (i in seq_len(N)) {
-    diff_i <- beta[i, ] - beta_mean
-    S_val  <- S_val + sum(diff_i^2)
-  }
-  # Standardize by average within-panel variance (set to 1 for OLS pooled test)
-  df     <- k * (N - 1)
-  pval_S <- 1 - stats::pchisq(S_val, df = df)
-  D_val  <- (S_val - k * (N - 1)) / sqrt(2 * k * (N - 1))
-  pval_D <- 1 - stats::pnorm(D_val)
-  list(S = S_val, D = D_val, pval_S = pval_S, pval_D = pval_D)
+#' @noRd
+.swamy_test <- function(b, V) {
+  N <- nrow(b)
+  k <- ncol(b)
+  W  <- lapply(V, function(v) chol2inv(chol(v)))
+  A  <- chol2inv(chol(Reduce(`+`, W)))
+  md <- as.numeric(A %*% Reduce(`+`, lapply(seq_len(N), function(i) W[[i]] %*% b[i, ])))
+  S  <- sum(vapply(seq_len(N), function(i) {
+    d <- b[i, ] - md
+    sum(d * (W[[i]] %*% d))
+  }, numeric(1)))
+  D  <- sqrt(N) * (S / N - k) / sqrt(2 * k)
+  list(S = S, D = D,
+       pval_S = stats::pchisq(S, df = k * (N - 1), lower.tail = FALSE),
+       pval_D = stats::pnorm(D, lower.tail = FALSE),
+       beta_md = md, beta_md_se = sqrt(diag(A)))
 }
 
 

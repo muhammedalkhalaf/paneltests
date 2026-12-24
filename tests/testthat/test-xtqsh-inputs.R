@@ -10,16 +10,6 @@ test_that("the chosen bandwidth is used", {
   a <- xtqsh(y ~ x, d, c("id", "time"), tau = 0.5)
   b <- xtqsh(y ~ x, d, c("id", "time"), tau = 0.5, bw = "bofinger")
   expect_false(isTRUE(all.equal(a$S, b$S)))
-  # standard error of panel 1 by hand with the Bofinger bandwidth
-  s <- d[d$id == 1, ]
-  f <- paneltests:::.qr_fit(s$y, as.matrix(s["x"]), 0.5, "bofinger")
-  X <- cbind(1, s$x)
-  u <- s$y - X %*% paneltests:::.qr_irls(s$y, X, 0.5)
-  h <- 30^(-1 / 5) * (4.5 * dnorm(0)^4)^(1 / 5)
-  fh <- mean(dnorm(u / h) / h)
-  J <- solve(crossprod(X) / 30)
-  V <- 0.25 / (30 * fh^2) * J %*% crossprod(X) %*% J
-  expect_equal(unname(f$se), sqrt(V[2, 2]))
 })
 
 test_that("rows and panels that are not used are reported", {

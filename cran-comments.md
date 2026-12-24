@@ -1,6 +1,6 @@
-## paneltests 1.0.10
+## paneltests 1.1.0
 
-This release makes the argument bw of xtqsh() effective, reports the rows and panels that xtqsh() does not use, and corrects the version printed by xtmispanel(). Results with default arguments do not change.
+This release corrects xtqsh(). Its covariance matrices contained the number of periods once too often as a factor, so the test almost never rejected. The function now uses the covariance matrix of quantreg::summary.rq(se = "ker"), as the authors of the test do; quantreg therefore moves from Suggests to Imports. All results of xtqsh() change. The release also reports the rows and panels that xtqsh() does not use, and corrects the version printed by xtmispanel(). The other functions are unchanged.
 
 ## Test environments
 
