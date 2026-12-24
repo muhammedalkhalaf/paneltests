@@ -127,7 +127,8 @@ xtmispanel <- function(data,
   N  <- length(unique(pid))
   T2 <- length(unique(tid))
   message(strrep("-", 72))
-  message("  xtmispanel -- Missing Data Diagnostics for Panel Data  v1.0.0")
+  message("  xtmispanel -- Missing Data Diagnostics for Panel Data  v",
+          as.character(utils::packageVersion("paneltests")))
   message(strrep("-", 72))
   message("  Panel id: ", pid_col, "  |  Time id: ", tid_col)
   message("  Panels: ", N, "  |  Time periods: ", T2,

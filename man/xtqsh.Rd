@@ -10,7 +10,9 @@ xtqsh(formula, data, index, tau, bw = "hallsheather", marginal = FALSE)
 }
 \arguments{
   \item{formula}{A formula of the form \code{y ~ x1 + x2 + ...}.}
-  \item{data}{A data frame containing the panel data in long format.}
+  \item{data}{A data frame containing the panel data in long format. Rows with
+    missing values, and panels left with fewer than \eqn{k + 2} rows, are not
+    used; a warning reports them.}
   \item{index}{Character vector of length 2: \code{c("id_var", "time_var")}.}
   \item{tau}{Numeric vector of quantile levels, each strictly between 0 and 1.}
   \item{bw}{Bandwidth method: \code{"hallsheather"} (default) or \code{"bofinger"}.}

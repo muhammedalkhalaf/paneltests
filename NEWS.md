@@ -1,3 +1,9 @@
+# paneltests 1.0.10
+
+* `xtqsh()`: `bw = "bofinger"` had no effect; the Hall-Sheather bandwidth was used and "bofinger" was printed. The chosen bandwidth is now used. Results with the default `bw = "hallsheather"` do not change.
+* `xtqsh()`: a warning reports the rows with missing values and the panels that are not used. The numbers do not change.
+* `xtmispanel()`: the header prints the installed version instead of 1.0.0.
+
 # paneltests 1.0.9
 
 ## Breaking changes

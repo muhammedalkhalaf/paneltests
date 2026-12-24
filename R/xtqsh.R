@@ -6,7 +6,9 @@
 #'
 #' @param formula A formula of the form \code{y ~ x1 + x2 + ...} specifying the
 #'   dependent variable and covariates.
-#' @param data A data frame containing the panel data in long format.
+#' @param data A data frame containing the panel data in long format. Rows
+#'   with missing values, and panels left with fewer than \eqn{k + 2} rows, are
+#'   not used; a warning reports them.
 #' @param index A character vector of length 2 giving the names of the panel
 #'   individual and time variables, e.g. \code{c("id", "time")}.
 #' @param tau A numeric vector of quantile levels, each strictly between 0 and 1.
@@ -132,6 +134,14 @@ xtqsh <- function(formula, data, index, tau,
 
   n_obs <- nrow(mf)
 
+  ## Rows with missing values are not used; panels left with fewer than k + 2
+  ## rows have no estimate. Both are reported.
+  n_miss <- nrow(data) - n_obs
+  if (n_miss > 0L) {
+    warning(sprintf("%d row(s) with missing values were not used.", n_miss),
+            call. = FALSE)
+  }
+
   ## ── Per-panel QR estimation ──────────────────────────────────────────────
   # beta_all[i, j, q] = coefficient j for panel i at quantile tau[q]
   beta_all    <- array(NA_real_, dim = c(n_panels, k, ntau))
@@ -154,7 +164,7 @@ xtqsh <- function(formula, data, index, tau,
       X_i <- as.matrix(sub_mf[, -1, drop = FALSE])
 
       fit <- tryCatch(
-        .qr_fit(Y_i, X_i, tau[qi]),
+        .qr_fit(Y_i, X_i, tau[qi], bw),
         error = function(e) NULL
       )
       if (is.null(fit)) next
@@ -168,6 +178,13 @@ xtqsh <- function(formula, data, index, tau,
   valid_panels <- sum(valid_vec)
   if (valid_panels < 2) {
     stop("Fewer than 2 panels produced valid QR estimates.", call. = FALSE)
+  }
+
+  if (valid_panels < n_panels) {
+    warning(sprintf("%d panel(s) have no estimate (fewer than %d usable rows, or a failed fit) and are not in the test: %s",
+                    n_panels - valid_panels, k + 2L,
+                    paste(utils::head(panels[!valid_vec], 10L), collapse = ", ")),
+            call. = FALSE)
   }
 
   ## ── OLS (mean) estimates per panel ──────────────────────────────────────
@@ -294,7 +311,7 @@ xtqsh <- function(formula, data, index, tau,
 
 ## ── Internal: quantile regression via simplex / IRLS ─────────────────────
 #' @keywords internal
-.qr_fit <- function(y, X, tau) {
+.qr_fit <- function(y, X, tau, bw = "hallsheather") {
   n  <- length(y)
   Xm <- cbind(1, X)
   p  <- ncol(Xm)
@@ -305,7 +322,7 @@ xtqsh <- function(formula, data, index, tau,
 
   ## Sparsity (sandwich) SE estimate
   resid <- y - Xm %*% coef
-  se    <- .qr_se(y, Xm, resid, tau)
+  se    <- .qr_se(y, Xm, resid, tau, bw)
 
   list(coef = coef[-1], se = se[-1])   # drop intercept
 }
@@ -339,10 +356,10 @@ xtqsh <- function(formula, data, index, tau,
 
 
 #' @keywords internal
-.qr_se <- function(y, X, resid, tau) {
+.qr_se <- function(y, X, resid, tau, bw = "hallsheather") {
   n  <- length(y)
   p  <- ncol(X)
-  h  <- .bw_hallsheather(n, tau)
+  h  <- if (bw == "bofinger") .bw_bofinger(n, tau) else .bw_hallsheather(n, tau)
   f_hat <- mean(stats::dnorm(resid / h) / h)
   if (f_hat < 1e-10) f_hat <- 1e-10
   J    <- crossprod(X) / n
